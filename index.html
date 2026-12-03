@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Hand Effects — Camera Filter</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b0d14;color:#f5f6fb;font:15px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh;display:flex;justify-content:center}.app{width:min(100%,560px);padding:18px 14px 28px}.head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.brand{font-weight:800;font-size:20px;letter-spacing:.2px}.tag{font-size:11px;color:#aeb4c6;background:#1a1e2b;padding:6px 9px;border-radius:99px}.preview{position:relative;width:100%;aspect-ratio:3/4;background:#171b27;border-radius:20px;overflow:hidden;border:1px solid #292f40}video,canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;transform:scaleX(-1)}video{opacity:0}canvas{transform:none}.placeholder{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:28px;color:#b8bfd0}.placeholder.hidden{display:none}.status{display:flex;gap:8px;align-items:center;margin:12px 2px;color:#b9c0d0;font-size:13px}.dot{width:8px;height:8px;border-radius:50%;background:#f5b942}.dot.on{background:#45d483}.controls{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.controls button,.start{border:1px solid #30364a;background:#171c2a;color:#f5f6fb;border-radius:13px;padding:12px 5px;font-weight:700;font-size:13px}.controls button.active{background:#5540a8;border-color:#8b78e7}.start{width:100%;margin-top:12px;background:#7155dc;border:0;padding:14px;font-size:15px}.hint{font-size:12px;color:#aab1c2;line-height:1.55;margin:14px 3px}.hint b{color:#e5e8f2}.error{color:#ff9e9e}.small{font-size:11px;color:#8992a8;margin-top:12px;text-align:center}
+</style>
+</head>
+<body><main class="app">
+<div class="head"><div class="brand">✨ Hand Effects</div><div class="tag">ANDROID CAMERA TEST</div></div>
+<div class="preview"><video id="video" playsinline autoplay muted></video><canvas id="view"></canvas><div id="placeholder" class="placeholder">Tekan <b>Mulai Kamera</b><br>lalu izinkan akses kamera</div></div>
+<div class="status"><span id="dot" class="dot"></span><span id="status">Kamera belum aktif</span></div>
+<div class="controls"><button data-mode="off" class="active">Mati</button><button data-mode="heart">❤️ Love</button><button data-mode="rain">🌧️ Rain</button><button data-mode="disco">🪩 Disco</button></div>
+<button id="start" class="start">Mulai Kamera</button>
+<p class="hint"><b>Mode otomatis:</b> Love = bentuk finger-heart (jempol + telunjuk), Rain = jempol ke bawah, Disco = gestur metal (telunjuk + kelingking). Pilih tombol efek untuk mengunci efek secara manual. Tekan Mati untuk kembali ke mode gestur otomatis.</p>
+<p class="small">Demo berjalan di halaman ini. Belum menggantikan kamera OmeTV atau website video chat lain.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script>
+const video=document.getElementById('video'), canvas=document.getElementById('view'),ctx=canvas.getContext('2d');
+const statusEl=document.getElementById('status'),dot=document.getElementById('dot'),placeholder=document.getElementById('placeholder'),startBtn=document.getElementById('start');
+let stream=null,hands=null,running=false,manual='off',gesture='off',lastHands=0,particles=[],drops=[],t=0;
+const buttons=[...document.querySelectorAll('[data-mode]')];
+buttons.forEach(b=>b.addEventListener('click',()=>{manual=b.dataset.mode;buttons.forEach(x=>x.classList.toggle('active',x===b));}));
+function d(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function handGesture(lm){const size=d(lm[0],lm[9])+1e-6;const up=[];up.push(d(lm[4],lm[17])>d(lm[3],lm[17]));for(const [tip,pip] of [[8,6],[12,10],[16,14],[20,18]])up.push(d(lm[tip],lm[0])>d(lm[pip],lm[0]));const fingerHeart=d(lm[4],lm[8])<.45*size&&!up[2]&&!up[3]&&!up[4];const thumbDown=!up.slice(1).some(Boolean)&&lm[4].y>lm[3].y&&lm[4].y>lm[5].y+.25*size;const rock=up[1]&&up[4]&&!up[2]&&!up[3];if(fingerHeart)return 'heart';if(thumbDown)return 'rain';if(rock)return 'disco';return 'off'}
+function heart(x,y,s){ctx.save();ctx.translate(x,y);ctx.scale(s/32,s/32);ctx.beginPath();ctx.moveTo(0,11);ctx.bezierCurveTo(-34,-9,-20,-29,0,-13);ctx.bezierCurveTo(20,-29,34,-9,0,11);ctx.fillStyle='#ff8fc7';ctx.fill();ctx.strokeStyle='#ffe2f1';ctx.lineWidth=2;ctx.stroke();ctx.restore()}
+function spawnHearts(x,y,n=2){for(let i=0;i<n;i++)particles.push({x:x+(Math.random()-.5)*65,y:y+(Math.random()-.5)*50,vx:(Math.random()-.5)*2,vy:-1-Math.random()*2,s:10+Math.random()*12,life:45+Math.random()*20})}
+function drawEffects(mode,now){const w=canvas.width,h=canvas.height;t+=.016;
+ if(mode==='heart'){if(Math.random()<.23)spawnHearts(w*.5,h*.48,2);particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.life--;heart(p.x,p.y,p.s)});particles=particles.filter(p=>p.life>0);}
+ else if(mode==='rain'){for(let i=0;i<16;i++)drops.push({x:Math.random()*w,y:-10,s:8+Math.random()*13});ctx.fillStyle='rgba(18,34,64,.22)';ctx.fillRect(0,0,w,h);ctx.strokeStyle='rgba(170,215,255,.8)';ctx.lineWidth=2;drops.forEach(p=>{ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x-3,p.y+p.s);ctx.stroke();p.y+=p.s*1.4;p.x-=1});drops=drops.filter(p=>p.y<h+20);if(Math.random()<.012){ctx.fillStyle='rgba(255,255,255,.5)';ctx.fillRect(0,0,w,h)}}
+ else if(mode==='disco'){ctx.fillStyle='rgba(8,4,28,.22)';ctx.fillRect(0,0,w,h);for(let i=0;i<5;i++){const x=i*w/4;const a=Math.sin(t*2+i)*.55;ctx.save();ctx.translate(x,0);ctx.rotate(a);ctx.fillStyle=`hsla(${(t*100+i*70)%360},100%,65%,.18)`;ctx.fillRect(-12,0,24,h*1.5);ctx.restore()}for(let i=0;i<4;i++){const x=(i+1)*w/5;ctx.strokeStyle=`hsla(${(t*130+i*90)%360},100%,65%,.8)`;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(w/2+Math.sin(t*2+i)*w*.3,h);ctx.stroke()}}
+}
+async function onResults(results){if(!running)return;const vw=video.videoWidth||640,vh=video.videoHeight||480;if(canvas.width!==vw||canvas.height!==vh){canvas.width=vw;canvas.height=vh}ctx.save();ctx.clearRect(0,0,vw,vh);ctx.translate(vw,0);ctx.scale(-1,1);ctx.drawImage(video,0,0,vw,vh);ctx.restore();
+ gesture='off';let points=[];if(results.multiHandLandmarks){for(const lm of results.multiHandLandmarks){const g=handGesture(lm);if(g!=='off')gesture=g;const x=(1-lm[8].x)*vw,y=lm[8].y*vh;points.push([x,y]);ctx.fillStyle='#7cf0b0';for(const p of lm){ctx.beginPath();ctx.arc((1-p.x)*vw,p.y*vh,3,0,Math.PI*2);ctx.fill()}}}
+ const mode=manual==='off'?gesture:manual;if(mode!=='off')drawEffects(mode,performance.now());else{particles=[];drops=[]}
+ statusEl.textContent=mode==='off'?'Kamera aktif · tunjukkan gestur tangan':`Kamera aktif · efek ${mode.toUpperCase()}`;dot.classList.add('on');
+}
+async function loop(){if(!running)return;try{await hands.send({image:video})}catch(e){console.warn(e)}requestAnimationFrame(loop)}
+startBtn.addEventListener('click',async()=>{if(running){running=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;startBtn.textContent='Mulai Kamera';dot.classList.remove('on');statusEl.textContent='Kamera dihentikan';placeholder.classList.remove('hidden');ctx.clearRect(0,0,canvas.width,canvas.height);return}
+ try{statusEl.textContent='Meminta izin kamera…';stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:960},height:{ideal:1280}}});video.srcObject=stream;await video.play();if(typeof Hands==='undefined')throw new Error('Library deteksi tangan gagal dimuat. Periksa koneksi internet lalu muat ulang.');hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});hands.setOptions({maxNumHands:2,modelComplexity:1,minDetectionConfidence:.55,minTrackingConfidence:.5});hands.onResults(onResults);running=true;placeholder.classList.add('hidden');startBtn.textContent='Matikan Kamera';statusEl.textContent='Menyiapkan deteksi tangan…';loop();}
+ catch(e){statusEl.textContent='Gagal: '+(e.message||'kamera tidak tersedia');statusEl.classList.add('error');console.error(e);if(stream)stream.getTracks().forEach(t=>t.stop());running=false;}}
+);
+</script></body></html>
